@@ -766,6 +766,12 @@ h1,h2,h3,h4,.badge-seal,.case-code,.suspect-name,.hud-label,.step-badge,.step-pi
   .btn-start { width:100%; }
 }
 
+/* ===== NAMA DETEKTIF & PENGECOH ===== */
+#name-input { width:100%; padding:12px; font:700 16px var(--font-body); border:2px solid #cbbba0; border-radius:10px; margin-bottom:12px; text-align:center; background:#fffdf9; color:var(--ink); }
+.detective-chip { background:#3a2a10; color:#fbbf24; border:1px solid #7a5a1c; border-radius:99px; padding:8px 14px; margin-bottom:12px; cursor:pointer; }
+.photo-frame.reveal .photo-visual { animation: reveal 1.4s ease-out; }
+@keyframes reveal { 0%,35% { filter:brightness(0) sepia(1) hue-rotate(-50deg) saturate(8); } 55% { filter:brightness(3); } 100% { filter:none; } }
+@media (prefers-reduced-motion: reduce) { .photo-frame.reveal .photo-visual { animation:none; } }
 </style>
 </head>
 <body>
@@ -798,6 +804,7 @@ h1,h2,h3,h4,.badge-seal,.case-code,.suspect-name,.hud-label,.step-badge,.step-pi
     <!-- Daftar 5 Berkas Kasus -->
     <section id="menu-view" class="menu-view">
       <div class="menu-head"><span class="dot"></span><h2>Ermittlungstisch · Wähle eine Geheimakte (5 Fälle)</h2></div>
+      <button id="detective-chip" class="detective-chip" type="button" title="Detektiv wechseln"></button>
       <p class="menu-intro">Löse alle 5 Schritte (<em>Was? → Wie? → Warum? → Einfach/Schwierig? → Wer?</em>), um das Foto zu entschlüsseln.</p>
       <button id="btn-start" class="btn-start" type="button">▶ Ermittlung starten</button>
       <div id="menu-grid" class="menu-grid"></div>
@@ -895,6 +902,16 @@ h1,h2,h3,h4,.badge-seal,.case-code,.suspect-name,.hud-label,.step-badge,.step-pi
       <p id="reaction-text"></p>
       <button id="reaction-btn" class="btn-primary" type="button"></button>
     </div>
+  </div>
+
+  <div id="name-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="name-title">
+    <form id="name-form" class="reaction-card">
+      <div class="reaction-emoji">🕵️</div>
+      <h3 id="name-title">Detektivausweis</h3>
+      <p>Wie heißt du, Detektiv? Dein Fortschritt wird unter diesem Namen gespeichert.</p>
+      <input id="name-input" maxlength="20" required autocomplete="off" placeholder="Dein Name" aria-label="Dein Name" />
+      <button class="btn-primary" type="submit">Dienst antreten ➔</button>
+    </form>
   </div>
 
   <script>
@@ -1120,6 +1137,36 @@ CASES[4].steps = [
 ];
 
 /* ============================================================
+   FOTO PENGECOH: tampil (buram) sampai Akte selesai, lalu berganti foto asli.
+   Mau pakai gambar sendiri? Simpan sebagai images/pengecoh-01.jpg dst.
+   ============================================================ */
+const wrap = (bg, body) => `<svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="${bg}"/>${body}</svg>`;
+const DECOYS = {
+  // sosok bertudung dengan latar merah
+  "akte-01": wrap("#991b1b", '<path d="M80 220 Q85 130 125 112 Q115 40 160 35 Q205 40 195 112 Q235 130 240 220Z" fill="#0a0a0a"/>'),
+  // ruangan hitam dengan noda merah
+  "akte-02": wrap("#0a0a0a", '<circle cx="190" cy="100" r="70" fill="#dc2626"/><rect x="40" y="130" width="120" height="90" fill="#7f1d1d"/>'),
+  // tirai merah dan bayangan
+  "akte-03": wrap("#b91c1c", '<path d="M0 0h60v220H0zM130 0h50v220h-50zM260 0h60v220h-60z" fill="#450a0a"/><ellipse cx="220" cy="150" rx="45" ry="70" fill="#000"/>'),
+  // mobil hitam di malam merah
+  "akte-04": wrap("#7f1d1d", '<path d="M40 165 L80 105 H220 L285 165Z M30 155h265v35H30z" fill="#050505"/><circle cx="90" cy="190" r="24" fill="#111"/><circle cx="235" cy="190" r="24" fill="#111"/>'),
+  // topi dan mantel gelap
+  "akte-05": wrap("#111", '<rect x="70" y="70" width="180" height="18" fill="#dc2626"/><rect x="115" y="25" width="90" height="55" fill="#b91c1c"/><path d="M90 220 L125 105 H195 L235 220Z" fill="#450a0a"/>')
+};
+
+function fillPhoto(target, item, revealed) {
+  const src = revealed ? PHOTOS[item.id] : `images/pengecoh-${item.id.slice(-2)}.jpg`;
+  const svg = revealed ? item.svg : DECOYS[item.id];
+  const img = new Image();
+  img.alt = revealed ? "Beweisfoto" : "Gesperrtes Beweisfoto";
+  img.draggable = false;
+  img.onerror = () => { if (img.parentNode === target) target.innerHTML = svg; };
+  img.src = src;
+  target.innerHTML = "";
+  target.appendChild(img);
+}
+
+/* ============================================================
    EFEK SUARA (dibuat langsung oleh browser, tanpa file audio)
    Matikan/nyalakan lewat tombol 🔊 di header. Volume: ubah VOLUME_MASTER (0 - 1).
    ============================================================ */
@@ -1308,21 +1355,15 @@ function scrollToBoard() {
   if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function setPhoto(item) {
-  if (shownPhotoId === item.id) return;
-  shownPhotoId = item.id;
-  el.photoVisual.innerHTML = "";
-  const useSvg = () => {
-    if (shownPhotoId === item.id) el.photoVisual.innerHTML = item.svg;
-  };
-  const src = PHOTOS[item.id];
-  if (!src) return useSvg();
-  const img = new Image();
-  img.alt = "Gesperrtes Beweisfoto";
-  img.draggable = false;
-  img.onerror = useSvg;
-  img.src = src;
-  el.photoVisual.appendChild(img);
+function setPhoto(item, revealed) {
+  const key = `${item.id}:${revealed}`;
+  if (shownPhotoId === key) return;
+  const swapped = revealed && shownPhotoId === `${item.id}:false`;
+  shownPhotoId = key;
+  fillPhoto(el.photoVisual, item, revealed);
+  const frame = el.photoVisual.parentElement;
+  frame.classList.remove("reveal");
+  if (swapped) { void frame.offsetWidth; frame.classList.add("reveal"); }
 }
 
 function showReaction(type, text, btnLabel, action) {
@@ -1334,6 +1375,7 @@ function showReaction(type, text, btnLabel, action) {
     ? pick(["Richtig! 🎉", "Super ermittelt! 🕵️", "Stark! ✅"])
     : pick(["Leider falsch 🤔", "Fast! Noch mal 🔍", "Hmm, nicht ganz 😅"]);
   el.reactionText.textContent = text;
+  if (ok && detective) el.reactionTitle.textContent += ` Detektiv ${detective}!`;
   el.reactionBtn.textContent = btnLabel;
 
   el.reactionMedia.innerHTML = "";
@@ -1392,7 +1434,49 @@ function getShuffledOptions(caseIdx, stepIdx) {
   return caseProg.shuffledOptions[stepIdx];
 }
 
+const freshProgress = () => CASES.map(() => ({ currentStep: 0, solvedSteps: [], completed: false, shuffledOptions: {} }));
+let detective = "";
+const saveKey = (name) => "akte-save:" + name.toLowerCase();
+
+function save() {
+  if (!detective) return;
+  try {
+    localStorage.setItem(saveKey(detective), JSON.stringify({
+      currentCaseIndex: state.currentCaseIndex,
+      totalAttempts: state.totalAttempts,
+      correctAttempts: state.correctAttempts,
+      progress: state.progress.map(({ currentStep, solvedSteps, completed }) => ({ currentStep, solvedSteps, completed }))
+    }));
+  } catch (e) {}
+}
+
+function login(name) {
+  detective = name;
+  Object.assign(state, { view: "menu", currentCaseIndex: 0, totalAttempts: 0, correctAttempts: 0, progress: freshProgress() });
+  try {
+    localStorage.setItem("akte-detective", name);
+    const data = JSON.parse(localStorage.getItem(saveKey(name)));
+    if (data && data.progress.length === CASES.length) {
+      state.currentCaseIndex = data.currentCaseIndex;
+      state.totalAttempts = data.totalAttempts;
+      state.correctAttempts = data.correctAttempts;
+      state.progress = data.progress.map((p) => ({ ...p, shuffledOptions: {} }));
+    }
+  } catch (e) {}
+  shownPhotoId = null;
+  document.getElementById("detective-chip").textContent = `🕵️ Detektiv ${name} · wechseln`;
+  document.getElementById("name-modal").classList.add("hidden");
+  renderAll();
+}
+
+function askName() {
+  document.getElementById("name-input").value = detective;
+  document.getElementById("name-modal").classList.remove("hidden");
+  document.getElementById("name-input").focus();
+}
+
 function updateHUD() {
+  save();
   const solvedCases = state.progress.filter((p) => p.completed).length;
   const totalSteps = CASES.length * 5;
   const solvedTotalSteps = state.progress.reduce((sum, p) => sum + p.solvedSteps.length, 0);
@@ -1406,17 +1490,6 @@ function updateHUD() {
   el.accuracyRate.innerHTML = `${solvedTotalSteps}/${totalSteps} · <span class="acc">${accuracy}%</span>`;
   el.progressPercent.textContent = `${percent}%`;
   el.progressFill.style.width = `${percent}%`;
-}
-
-function fillPhoto(target, item) {
-  const src = PHOTOS[item.id];
-  if (!src) { target.innerHTML = item.svg; return; }
-  const img = new Image();
-  img.alt = "";
-  img.draggable = false;
-  img.onerror = () => { target.innerHTML = item.svg; };
-  img.src = src;
-  target.appendChild(img);
 }
 
 function renderView() {
@@ -1434,11 +1507,11 @@ function renderTabs() {
     card.className = `akte-card${prog.completed ? " solved" : ""}${idx === state.currentCaseIndex && !prog.completed ? " current" : ""}`;
     card.innerHTML = `
       <div class="akte-top"><span class="akte-code">${item.code}</span><span>${prog.completed ? "✔" : "🔒"}</span></div>
-      <div class="akte-thumb"><div class="photo-visual blur-stage-${n}"></div></div>
+      <div class="akte-thumb"><div class="photo-visual blur-stage-${prog.completed ? 5 : Math.min(n, 4)}"></div></div>
       <div class="akte-title">${prog.completed ? item.person : "Geheimakte ???"}</div>
       <div class="akte-sub">${prog.completed ? item.activityLabel : n ? "In Ermittlung" : "Noch verschlüsselt"}</div>
       <div class="akte-foot"><div class="dots">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div><span class="akte-count">${n}/5</span></div>`;
-    fillPhoto(card.querySelector(".photo-visual"), item);
+    fillPhoto(card.querySelector(".photo-visual"), item, prog.completed);
     card.addEventListener("click", () => {
       state.currentCaseIndex = idx;
       state.view = "case";
@@ -1455,8 +1528,8 @@ function renderEvidence() {
   const prog = state.progress[state.currentCaseIndex];
   const stage = prog.solvedSteps.length;
 
-  setPhoto(item);
-  el.photoVisual.className = `photo-visual blur-stage-${stage}`;
+  setPhoto(item, prog.completed);
+  el.photoVisual.className = `photo-visual blur-stage-${prog.completed ? 5 : Math.min(stage, 4)}`;
   el.caseCode.textContent = item.code;
 
   if (prog.completed) {
@@ -1705,7 +1778,17 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-renderAll();
+document.getElementById("name-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = document.getElementById("name-input").value.trim();
+  if (name) login(name);
+});
+document.getElementById("detective-chip").addEventListener("click", askName);
+
+let lastName = "";
+try { lastName = localStorage.getItem("akte-detective") || ""; } catch (e) {}
+if (lastName) login(lastName);
+else { renderAll(); askName(); }
 
   </script>
 </body>
